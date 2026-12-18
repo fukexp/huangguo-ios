@@ -78,6 +78,10 @@ const SECRET = 'hg-dx150-2026-11-w7Qm4pLz';
 const SITE = 'https://huangguoai.io';
 const SIZE = 24;
 
+let WORKER_OVERRIDE = '';
+try { WORKER_OVERRIDE = localStorage.getItem('hg_worker') || ''; } catch (e) {}
+function workerBase() { return WORKER_OVERRIDE || WORKER; }
+
 const app = document.getElementById('app');
 const tabsEl = document.getElementById('tabs');
 const backEl = document.getElementById('back');
@@ -127,13 +131,20 @@ async function signPath(pathWithQuery) {
 async function api(path) {
   let lastErr = null;
   for (let i = 0; i < 2; i++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(function () { ctrl.abort(); }, 8000);
     try {
       const h = Object.assign({ 'Accept': 'application/json, text/plain, */*' }, await signPath(path));
-      const r = await fetch(WORKER + path, { headers: h, cache: 'no-store' });
+      const r = await fetch(workerBase() + path, { headers: h, cache: 'no-store', signal: ctrl.signal });
+      clearTimeout(timer);
       if (r.ok) return await r.json();
       lastErr = new Error('HTTP ' + r.status);
       if (r.status !== 403) break;
-    } catch (e) { lastErr = e; break; }
+    } catch (e) {
+      clearTimeout(timer);
+      lastErr = (e && e.name === 'AbortError') ? new Error('连接超时，解析接口不可达') : e;
+      break;
+    }
     await new Promise(function (res) { setTimeout(res, 600); });
   }
   throw lastErr || new Error('请求失败');
@@ -141,7 +152,7 @@ async function api(path) {
 
 function norm(v) {
   let pic = v.vod_pic || '';
-  if (pic && !/^https?:\/\//i.test(pic) && pic.charAt(0) === '/') pic = WORKER + pic;
+  if (pic && !/^https?:\/\//i.test(pic) && pic.charAt(0) === '/') pic = workerBase() + pic;
   return {
     id: String(v.vod_id == null ? '' : v.vod_id),
     name: v.vod_name || '',
@@ -244,7 +255,7 @@ async function loadList(reset) {
     }
     document.getElementById('more').innerHTML = state.hasMore ? '<button class="more" onclick="loadMore()">加载更多</button>' : '';
   } catch (e) {
-    setStatus('加载失败：' + e.message);
+    setStatus('加载失败：' + e.message + (String(e.message).indexOf('超时') >= 0 ? '（手机连不上解析接口，请检查网络或开启代理）' : ''));
   }
   state.loading = false;
 }
@@ -406,19 +417,25 @@ document.getElementById('searchForm').addEventListener('submit', function (e) {
 backEl.addEventListener('click', function () { history.back(); });
 window.addEventListener('hashchange', route);
 
-async function boot() {
-  try {
-    const c = await api('/api/categories');
+function pullCategories() {
+  api('/api/categories').then(function (c) {
     const cats = (c.categories || [])
       .filter(function (x) { return ['recommend', 'ranks', 'chigua', 'topics'].indexOf(x.type_id) === -1; })
       .map(function (x) { return { id: x.type_id, name: x.type_name }; });
+    if (!cats.length) return;
     const rn = { hot: '热播榜', recommend: '推荐榜', potential: '潜力榜' };
     const ranks = (c.ranks || ['hot', 'recommend', 'potential']).map(function (r) {
       return { id: 'rank:' + r, name: rn[r] || ('榜单 ' + r) };
     });
     TABS = [{ id: 'recommend', name: '推荐' }].concat(cats, ranks);
-  } catch (e) { /* 用静态兜底 */ }
+    if (!TABS.some(function (x) { return x.id === state.tab; })) state.tab = TABS[0].id;
+    if (tabsEl && tabsEl.style.display !== 'none') renderTabs();
+  }).catch(function () {});
+}
+
+function boot() {
   route();
+  pullCategories();
 }
 boot();
 </script>
