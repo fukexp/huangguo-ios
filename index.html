@@ -95,6 +95,23 @@ const SORTS = [
   { v: 'random', n: '随机推荐' }
 ];
 const state = { tab: 'recommend', sort: 'latest', page: 1, items: [], total: 0, hasMore: false, loading: false, eps: [], play: null };
+let hlsInst = null;
+let hlsScriptPromise = null;
+
+function loadHlsScript() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (!hlsScriptPromise) {
+    hlsScriptPromise = new Promise(function (resolve) {
+      const s = document.createElement('script');
+      const timer = setTimeout(function () { resolve(null); }, 15000);
+      s.src = workerBase() + '/hls.js';
+      s.onload = function () { clearTimeout(timer); resolve(window.Hls || null); };
+      s.onerror = function () { clearTimeout(timer); hlsScriptPromise = null; resolve(null); };
+      document.head.appendChild(s);
+    });
+  }
+  return hlsScriptPromise;
+}
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -225,9 +242,8 @@ async function loadList(reset) {
     const tab = state.tab;
     let data, list;
     if (tab === 'recommend') {
-      data = await api('/api/all');
-      const sec = (data.sections && data.sections.recommend) || {};
-      list = (sec.list || []).map(norm);
+      data = await api('/api/category/ai-duanju?page=1&size=12&sort=latest');
+      list = (data.list || []).map(norm);
       state.items = state.items.concat(list);
       state.hasMore = false;
     } else if (tab.indexOf('rank:') === 0) {
@@ -261,6 +277,7 @@ async function loadList(reset) {
 }
 
 function route() {
+  if (hlsInst) { try { hlsInst.destroy(); } catch (e) {} hlsInst = null; }
   const h = (location.hash || '').replace(/^#/, '');
   let m;
   if ((m = h.match(/^\/d\/([^/?]+)/))) { renderDetail(decodeURIComponent(m[1])); return; }
@@ -340,19 +357,45 @@ async function renderPlay(id, ep) {
 
     const video = document.getElementById('video');
     let tried = false;
-    video.addEventListener('error', function () {
-      if (!tried && state.play.proxy) {
-        tried = true;
-        video.src = state.play.proxy;
-        video.load();
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafariDesktop = /safari/i.test(ua) && !/chrome|chromium|android/i.test(ua);
+    const useNative = isIOS || isSafariDesktop;
+    if (useNative) {
+      video.addEventListener('error', function () {
+        if (!tried && state.play.proxy) {
+          tried = true;
+          video.src = state.play.proxy;
+          video.load();
+          video.play().catch(function () {});
+          toast('直连失败，已切备用线路');
+        } else {
+          toast('播放失败');
+        }
+      });
+      video.src = state.play.direct || state.play.proxy;
+      video.play().catch(function () {});
+    } else {
+      loadHlsScript().then(function (Hls) {
+        if (!Hls) { toast('该浏览器不支持 HLS 播放'); return; }
+        if (!state.play) return;
+        hlsInst = new Hls({ maxBufferLength: 30 });
+        hlsInst.on(Hls.Events.ERROR, function (ev, data) {
+          if (!data || !data.fatal) return;
+          if (!tried && state.play && state.play.proxy) {
+            tried = true;
+            state.play.useProxy = true;
+            hlsInst.loadSource(state.play.proxy);
+            toast('直连失败，已切备用线路');
+          } else {
+            toast('播放失败');
+          }
+        });
+        hlsInst.loadSource(state.play.direct || state.play.proxy);
+        hlsInst.attachMedia(video);
         video.play().catch(function () {});
-        toast('直连失败，已切备用线路');
-      } else {
-        toast('播放失败');
-      }
-    });
-    video.src = state.play.direct || state.play.proxy;
-    video.play().catch(function () {});
+      });
+    }
   } catch (e) {
     app.innerHTML = '<div class="hint">解析失败：' + esc(e.message) + '</div>';
   }
@@ -373,8 +416,13 @@ function toggleProxy() {
   if (!p.proxy) { toast('没有备用线路'); return; }
   p.useProxy = !p.useProxy;
   const video = document.getElementById('video');
-  video.src = p.useProxy ? p.proxy : p.direct;
-  video.load();
+  const nextUrl = p.useProxy ? p.proxy : p.direct;
+  if (hlsInst) {
+    hlsInst.loadSource(nextUrl);
+  } else {
+    video.src = nextUrl;
+    video.load();
+  }
   video.play().catch(function () {});
   const b = document.getElementById('proxyBtn');
   if (b) b.textContent = p.useProxy ? '走直连' : '走代理';
