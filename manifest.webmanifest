@@ -1,0 +1,15 @@
+{
+  "name": "黄果解析",
+  "short_name": "黄果解析",
+  "description": "黄果短剧 iOS 解析播放器",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0b0d",
+  "theme_color": "#0b0b0d",
+  "icons": [
+    { "src": "icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

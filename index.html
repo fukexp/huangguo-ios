@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="黄果解析">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<title>黄果解析</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#151519;--panel2:#1d1d23;--line:#26262e;--txt:#e9e9f0;--sub:#8f8fa3;--acc:#ff5a4d;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+body{padding-bottom:24px}
+#topbar{position:sticky;top:0;z-index:20;background:rgba(11,11,13,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.toprow{display:flex;align-items:center;gap:8px}
+.toprow h1{font-size:17px;margin:0;font-weight:700;flex:1}
+.backbtn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:5px 10px;font-size:14px}
+#searchForm{display:flex;gap:8px}
+#q{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;color:var(--txt);font-size:16px;outline:none;-webkit-appearance:none}
+#searchForm button{background:var(--acc);border:0;color:#fff;border-radius:12px;padding:0 15px;font-size:15px;font-weight:600}
+.tabsrow{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.tabsrow::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--sub);font-size:13px;white-space:nowrap}
+.tab.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.toolbar{display:flex;gap:8px;align-items:center;padding:10px 12px 0}
+#app{padding:12px 12px 30px;max-width:820px;margin:0 auto}
+select{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:640px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.card img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:#1b1b20}
+.card .meta{padding:8px 9px 10px}
+.card .nm{font-size:13px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .rm{font-size:11px;color:var(--sub);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint{color:var(--sub);font-size:12px;text-align:center;padding:14px 0}
+.more{display:block;width:100%;margin:14px 0 0;padding:12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-size:14px}
+.detail-head{display:flex;gap:12px}
+.detail-head img{width:110px;aspect-ratio:3/4;border-radius:12px;object-fit:cover;background:#1b1b20;flex:0 0 auto}
+.detail-info h2{margin:0 0 6px;font-size:18px}
+.rm2{font-size:12px;color:var(--sub);margin:3px 0}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tag{font-size:11px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.desc{color:#c7c7d4;font-size:13px;margin:12px 0;white-space:pre-wrap;word-break:break-word}
+.eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
+.ep{padding:9px 6px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:13px;text-align:center;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.player{width:100%;background:#000;border-radius:14px;max-height:70vh;aspect-ratio:16/9}
+.pname{font-size:15px;font-weight:600;margin:10px 0 2px}
+.pinfo{font-size:12px;color:var(--sub)}
+.playctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{padding:9px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-size:13px}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:rgba(0,0,0,.85);border:1px solid var(--line);color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:86vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="toprow">
+    <button id="back" class="backbtn" hidden>‹ 返回</button>
+    <h1 id="title">黄果解析</h1>
+  </div>
+  <form id="searchForm" autocomplete="off">
+    <input id="q" type="search" placeholder="搜索短剧…" enterkeyhint="search">
+    <button type="submit">搜索</button>
+  </form>
+  <div class="tabsrow" id="tabs"></div>
+</header>
+<main id="app"></main>
+<div id="toast"></div>
+<script>
+const WORKER = 'https://huangguo-parser.13681235735.workers.dev';
+const SECRET = 'hg-dx150-2026-11-w7Qm4pLz';
+const SITE = 'https://huangguoai.io';
+const SIZE = 24;
+
+const app = document.getElementById('app');
+const tabsEl = document.getElementById('tabs');
+const backEl = document.getElementById('back');
+const titleEl = document.getElementById('title');
+
+let TABS = [{ id: 'recommend', name: '推荐' }];
+const SORTS = [
+  { v: 'latest', n: '最新更新' },
+  { v: 'hot', n: '当前热播' },
+  { v: 'original', n: '独家原创' },
+  { v: 'random', n: '随机推荐' }
+];
+const state = { tab: 'recommend', sort: 'latest', page: 1, items: [], total: 0, hasMore: false, loading: false, eps: [], play: null };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2200);
+}
+
+let keyPromise = null;
+function getKey() {
+  if (!keyPromise) {
+    keyPromise = crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(SECRET),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+    );
+  }
+  return keyPromise;
+}
+async function signPath(pathWithQuery) {
+  const win = Math.floor(Date.now() / 1000 / 300);
+  const key = await getKey();
+  const buf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(win + '\n' + pathWithQuery));
+  const hex = Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  return { 'X-HG-Ts': String(win * 300), 'X-HG-Sig': hex };
+}
+async function api(path) {
+  let lastErr = null;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const h = Object.assign({ 'Accept': 'application/json, text/plain, */*' }, await signPath(path));
+      const r = await fetch(WORKER + path, { headers: h, cache: 'no-store' });
+      if (r.ok) return await r.json();
+      lastErr = new Error('HTTP ' + r.status);
+      if (r.status !== 403) break;
+    } catch (e) { lastErr = e; break; }
+    await new Promise(function (res) { setTimeout(res, 600); });
+  }
+  throw lastErr || new Error('请求失败');
+}
+
+function norm(v) {
+  let pic = v.vod_pic || '';
+  if (pic && !/^https?:\/\//i.test(pic) && pic.charAt(0) === '/') pic = WORKER + pic;
+  return {
+    id: String(v.vod_id == null ? '' : v.vod_id),
+    name: v.vod_name || '',
+    pic: pic,
+    remarks: v.vod_remarks || '',
+    desc: v.vod_desc || '',
+    tags: v.vod_tags || []
+  };
+}
+
+function showBack(flag) { backEl.hidden = !flag; }
+function setStatus(t) { const el = document.getElementById('status'); if (el) el.textContent = t; }
+
+function cards(list) {
+  return list.map(function (v) {
+    return '<div class="card" onclick="location.hash=\'#/d/' + encodeURIComponent(v.id) + '\'">' +
+      '<img loading="lazy" src="' + esc(v.pic) + '" alt="" onerror="this.style.opacity=\'.15\'">' +
+      '<div class="meta"><div class="nm">' + esc(v.name) + '</div>' +
+      '<div class="rm">' + esc(v.remarks) + '</div></div></div>';
+  }).join('');
+}
+
+function renderTabs() {
+  tabsEl.innerHTML = TABS.map(function (t) {
+    return '<button class="tab' + (state.tab === t.id ? ' on' : '') + '" onclick="switchTab(\'' + t.id + '\')">' + esc(t.name) + '</button>';
+  }).join('');
+}
+
+function switchTab(id) {
+  if (state.tab === id) return;
+  state.tab = id;
+  state.sort = 'latest';
+  history.replaceState(null, '', '#/?tab=' + encodeURIComponent(id));
+  renderHome();
+}
+
+function changeSort(v) { state.sort = v; loadList(true); }
+function loadMore() { loadList(false); }
+
+function renderHome() {
+  const qs = (location.hash || '').split('?')[1] || '';
+  const params = new URLSearchParams(qs);
+  const t = params.get('tab');
+  if (t && TABS.some(function (x) { return x.id === t; })) state.tab = t;
+  if (!TABS.some(function (x) { return x.id === state.tab; })) state.tab = TABS[0].id;
+
+  tabsEl.style.display = 'flex';
+  renderTabs();
+  showBack(false);
+  titleEl.textContent = '黄果解析';
+
+  const showSort = state.tab !== 'recommend' && state.tab.indexOf('rank:') !== 0;
+  const sortBar = showSort
+    ? '<div class="toolbar"><span class="hint" style="padding:0;margin-right:4px">排序</span><select onchange="changeSort(this.value)">' +
+      SORTS.map(function (s) { return '<option value="' + s.v + '"' + (state.sort === s.v ? ' selected' : '') + '>' + s.n + '</option>'; }).join('') +
+      '</select></div>'
+    : '';
+  app.innerHTML = sortBar + '<div id="list" class="grid"></div><div id="more"></div><div class="hint" id="status"></div>';
+  loadList(true);
+}
+
+async function loadList(reset) {
+  if (state.loading) return;
+  state.loading = true;
+  if (reset) { state.page = 1; state.items = []; state.total = 0; state.hasMore = false; }
+  const listEl = document.getElementById('list');
+  if (listEl && reset) listEl.innerHTML = '';
+  setStatus('加载中…');
+  try {
+    const tab = state.tab;
+    let data, list;
+    if (tab === 'recommend') {
+      data = await api('/api/all');
+      const sec = (data.sections && data.sections.recommend) || {};
+      list = (sec.list || []).map(norm);
+      state.items = state.items.concat(list);
+      state.hasMore = false;
+    } else if (tab.indexOf('rank:') === 0) {
+      data = await api('/api/ranks/' + tab.slice(5) + '?page=' + state.page + '&size=' + SIZE);
+      list = (data.list || []).map(norm);
+      state.items = state.items.concat(list);
+      state.page++;
+      const pc = data.pagecount || 0;
+      state.hasMore = pc ? state.page <= pc : !!(data.total && state.items.length < data.total);
+    } else {
+      data = await api('/api/category/' + encodeURIComponent(tab) + '?page=' + state.page + '&size=' + SIZE + '&sort=' + encodeURIComponent(state.sort));
+      list = (data.list || []).map(norm);
+      state.items = state.items.concat(list);
+      state.page++;
+      const pc = data.pagecount || 0;
+      state.hasMore = pc ? state.page <= pc : !!(data.total && state.items.length < data.total);
+    }
+    state.total = state.items.length;
+    if (!state.items.length) {
+      setStatus('没有内容');
+      document.getElementById('list').innerHTML = '';
+    } else {
+      document.getElementById('list').innerHTML = cards(state.items);
+      setStatus(state.hasMore ? '' : '共 ' + state.items.length + ' 部');
+    }
+    document.getElementById('more').innerHTML = state.hasMore ? '<button class="more" onclick="loadMore()">加载更多</button>' : '';
+  } catch (e) {
+    setStatus('加载失败：' + e.message);
+  }
+  state.loading = false;
+}
+
+function route() {
+  const h = (location.hash || '').replace(/^#/, '');
+  let m;
+  if ((m = h.match(/^\/d\/([^/?]+)/))) { renderDetail(decodeURIComponent(m[1])); return; }
+  if ((m = h.match(/^\/p\/([^/]+)\/([^/?]+)/))) { renderPlay(decodeURIComponent(m[1]), decodeURIComponent(m[2])); return; }
+  if ((m = h.match(/^\/s\/([^?]+)/))) { renderSearch(decodeURIComponent(m[1])); return; }
+  renderHome();
+}
+
+async function renderDetail(id) {
+  tabsEl.style.display = 'none';
+  showBack(true);
+  titleEl.textContent = '详情';
+  app.innerHTML = '<div class="hint">加载中…</div>';
+  window.scrollTo(0, 0);
+  try {
+    const d = await api('/api/detail/' + encodeURIComponent(id));
+    const v = d.list && d.list[0];
+    if (!v) throw new Error('未找到该剧集');
+    const nv = norm(v);
+    const eps = (v.episodes || []).map(function (e) { return { ep: String(e.ep), title: e.title || ('第' + e.ep + '集') }; });
+    const tags = (v.vod_tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
+    app.innerHTML =
+      '<div class="detail-head">' +
+        '<img src="' + esc(nv.pic) + '" alt="">' +
+        '<div class="detail-info">' +
+          '<h2>' + esc(v.vod_name || '') + '</h2>' +
+          '<div class="rm2">' + esc(v.vod_remarks || '') + '</div>' +
+          '<div class="tags">' + tags + '</div>' +
+          (v.vod_score ? '<div class="rm2">评分 ' + esc(String(v.vod_score)) + '</div>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="desc">' + esc(v.vod_desc || '') + '</div>' +
+      '<div class="toolbar" style="padding:0"><b>选集</b><span class="hint" style="padding:0">共 ' + eps.length + ' 集</span></div>' +
+      '<div class="eps">' + eps.map(function (e) {
+        return '<button class="ep" onclick="location.hash=\'#/p/' + encodeURIComponent(id) + '/' + encodeURIComponent(e.ep) + '\'">' + esc(e.title) + '</button>';
+      }).join('') + '</div>';
+  } catch (e) {
+    app.innerHTML = '<div class="hint">加载失败：' + esc(e.message) + '</div>';
+  }
+}
+
+async function renderPlay(id, ep) {
+  tabsEl.style.display = 'none';
+  showBack(true);
+  titleEl.textContent = '播放';
+  app.innerHTML = '<div class="hint">解析中…</div>';
+  window.scrollTo(0, 0);
+  try {
+    const playPath = '/api/play?url=' + encodeURIComponent(SITE + '/video/' + id + '/') + '&ep=' + encodeURIComponent(ep);
+    const res = await Promise.all([api('/api/detail/' + encodeURIComponent(id)), api(playPath)]);
+    const detail = res[0], play = res[1];
+    if (!play || !play.url) throw new Error('没有拿到播放地址');
+    const v = detail.list && detail.list[0];
+    const eps = ((v && v.episodes) || []).map(function (e) { return { ep: String(e.ep), title: e.title || ('第' + e.ep + '集') }; });
+    const cur = eps.find(function (e) { return String(e.ep) === String(ep); });
+    state.eps = eps;
+    state.play = {
+      id: id, ep: ep,
+      direct: play.url, proxy: play.proxy || '',
+      useProxy: false,
+      title: cur ? cur.title : ('第' + ep + '集'),
+      name: v ? (v.vod_name || '') : ''
+    };
+    app.innerHTML =
+      '<video id="video" class="player" controls playsinline webkit-playsinline autoplay></video>' +
+      '<div class="pname">' + esc(state.play.name) + ' · ' + esc(state.play.title) + '</div>' +
+      '<div class="pinfo">' + esc(play.source || '') + (play.declaredDuration ? ' · 时长 ' + Math.round(play.declaredDuration) + 's' : '') + '</div>' +
+      '<div class="playctl">' +
+        '<button class="btn" onclick="moveEp(-1)">上一集</button>' +
+        '<button class="btn primary" onclick="moveEp(1)">下一集</button>' +
+        '<button class="btn" id="proxyBtn" onclick="toggleProxy()">走代理</button>' +
+        '<button class="btn" onclick="copyUrl()">复制 m3u8</button>' +
+      '</div>' +
+      '<div class="eps">' + eps.map(function (e) {
+        return '<button class="ep' + (String(e.ep) === String(ep) ? ' on' : '') + '" onclick="location.hash=\'#/p/' + encodeURIComponent(id) + '/' + encodeURIComponent(e.ep) + '\'">' + esc(e.title) + '</button>';
+      }).join('') + '</div>';
+
+    const video = document.getElementById('video');
+    let tried = false;
+    video.addEventListener('error', function () {
+      if (!tried && state.play.proxy) {
+        tried = true;
+        video.src = state.play.proxy;
+        video.load();
+        video.play().catch(function () {});
+        toast('直连失败，已切备用线路');
+      } else {
+        toast('播放失败');
+      }
+    });
+    video.src = state.play.direct || state.play.proxy;
+    video.play().catch(function () {});
+  } catch (e) {
+    app.innerHTML = '<div class="hint">解析失败：' + esc(e.message) + '</div>';
+  }
+}
+
+function moveEp(d) {
+  const p = state.play;
+  if (!p) return;
+  const i = state.eps.findIndex(function (e) { return String(e.ep) === String(p.ep); });
+  const j = i + d;
+  if (j < 0 || j >= state.eps.length) { toast('没有更多集了'); return; }
+  location.hash = '#/p/' + encodeURIComponent(p.id) + '/' + encodeURIComponent(state.eps[j].ep);
+}
+
+function toggleProxy() {
+  const p = state.play;
+  if (!p) return;
+  if (!p.proxy) { toast('没有备用线路'); return; }
+  p.useProxy = !p.useProxy;
+  const video = document.getElementById('video');
+  video.src = p.useProxy ? p.proxy : p.direct;
+  video.load();
+  video.play().catch(function () {});
+  const b = document.getElementById('proxyBtn');
+  if (b) b.textContent = p.useProxy ? '走直连' : '走代理';
+}
+
+function copyUrl() {
+  const u = state.play && state.play.direct;
+  if (!u) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(u).then(function () { toast('已复制 m3u8 链接'); }, function () { prompt('长按复制链接', u); });
+  } else {
+    prompt('长按复制链接', u);
+  }
+}
+
+async function renderSearch(q) {
+  tabsEl.style.display = 'none';
+  showBack(true);
+  titleEl.textContent = '搜索';
+  app.innerHTML = '<div class="hint">搜索中…</div>';
+  window.scrollTo(0, 0);
+  try {
+    const data = await api('/api/search/' + encodeURIComponent(q) + '?page=1&size=' + SIZE);
+    const list = (data.list || []).map(norm);
+    app.innerHTML =
+      '<div class="toolbar" style="padding:0 0 10px"><b>“' + esc(q) + '”</b><span class="hint" style="padding:0">共 ' + (data.total || list.length) + ' 部</span></div>' +
+      (list.length ? '<div class="grid">' + cards(list) + '</div>' : '<div class="hint">没有找到结果</div>');
+  } catch (e) {
+    app.innerHTML = '<div class="hint">搜索失败：' + esc(e.message) + '</div>';
+  }
+}
+
+document.getElementById('searchForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  if (!q) return;
+  document.getElementById('q').blur();
+  location.hash = '#/s/' + encodeURIComponent(q);
+});
+backEl.addEventListener('click', function () { history.back(); });
+window.addEventListener('hashchange', route);
+
+async function boot() {
+  try {
+    const c = await api('/api/categories');
+    const cats = (c.categories || [])
+      .filter(function (x) { return ['recommend', 'ranks', 'chigua', 'topics'].indexOf(x.type_id) === -1; })
+      .map(function (x) { return { id: x.type_id, name: x.type_name }; });
+    const rn = { hot: '热播榜', recommend: '推荐榜', potential: '潜力榜' };
+    const ranks = (c.ranks || ['hot', 'recommend', 'potential']).map(function (r) {
+      return { id: 'rank:' + r, name: rn[r] || ('榜单 ' + r) };
+    });
+    TABS = [{ id: 'recommend', name: '推荐' }].concat(cats, ranks);
+  } catch (e) { /* 用静态兜底 */ }
+  route();
+}
+boot();
+</script>
+</body>
+</html>
