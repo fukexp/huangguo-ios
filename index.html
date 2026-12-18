@@ -77,6 +77,9 @@ const WORKER = 'https://132.232.154.8';
 const SECRET = 'hg-dx150-2026-11-w7Qm4pLz';
 const SITE = 'https://huangguoai.io';
 const SIZE = 24;
+const IMG_KEY = 'f5d965df75336270';
+const IMG_IV = '97b60394abc2fbe1';
+const COVER_PLACEHOLDER = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320"><rect width="240" height="320" fill="#1b1b20"/></svg>');
 
 let WORKER_OVERRIDE = '';
 try { WORKER_OVERRIDE = localStorage.getItem('hg_worker') || ''; } catch (e) {}
@@ -169,15 +172,124 @@ async function api(path) {
 
 function norm(v) {
   let pic = v.vod_pic || '';
-  if (pic && !/^https?:\/\//i.test(pic) && pic.charAt(0) === '/') pic = workerBase() + pic;
+  let orig = '';
+  if (pic.indexOf('/media?url=') === 0) {
+    try { orig = decodeURIComponent(pic.slice('/media?url='.length)); } catch (e) {}
+  }
+  let fb = '';
+  if (pic) fb = /^https?:\/\//i.test(pic) ? pic : (pic.charAt(0) === '/' ? workerBase() + pic : pic);
+  const directHttp = pic && /^https?:\/\//i.test(pic);
   return {
     id: String(v.vod_id == null ? '' : v.vod_id),
     name: v.vod_name || '',
-    pic: pic,
+    pic: fb,
+    enc: orig || (directHttp ? pic : ''),
+    fb: fb,
     remarks: v.vod_remarks || '',
     desc: v.vod_desc || '',
     tags: v.vod_tags || []
   };
+}
+
+// ===== 封面：浏览器直连 CDN + WebCrypto 解密（不再经过 VPS /media） =====
+const coverCache = new Map();
+let coverObserver = null;
+let coverQueue = [];
+let coverActive = 0;
+let imgKeyP = null;
+
+function coverWebpUrl(u) {
+  try {
+    const url = new URL(u);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+    const hosts = ['pic.hfdqcn.cn', 'new.hfdqcn.cn', 'image.hfdqcn.cn', 'pic.aluxvl.cn', 'huangguoai.com'];
+    if (hosts.indexOf(url.hostname.toLowerCase()) < 0) return '';
+    if (!/\.(jpe?g|png|bmp)$/i.test(url.pathname)) return '';
+    return 'https://new2.hfdqcn.cn' + url.pathname + '.webp';
+  } catch (e) { return ''; }
+}
+
+function getImgKey() {
+  if (!imgKeyP) {
+    imgKeyP = crypto.subtle.importKey('raw', new TextEncoder().encode(IMG_KEY), 'AES-CBC', false, ['decrypt']);
+  }
+  return imgKeyP;
+}
+
+async function decryptCover(url) {
+  if (coverCache.has(url)) return coverCache.get(url);
+  const candidates = [coverWebpUrl(url), url].filter(Boolean);
+  for (let i = 0; i < candidates.length; i++) {
+    try {
+      const r = await fetch(candidates[i], { mode: 'cors', credentials: 'omit' });
+      if (!r.ok) continue;
+      const buf = await r.arrayBuffer();
+      const key = await getImgKey();
+      const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: new TextEncoder().encode(IMG_IV) }, key, buf));
+      let body = plain;
+      const pad = plain[plain.length - 1];
+      if (pad > 0 && pad <= 16 && plain.slice(-pad).every(function (x) { return x === pad; })) body = plain.slice(0, -pad);
+      let type = 'image/jpeg';
+      if (body[0] === 0x89 && body[1] === 0x50) type = 'image/png';
+      else if (body[0] === 0x52 && body[1] === 0x49) type = 'image/webp';
+      else if (body[0] === 0x47 && body[1] === 0x49) type = 'image/gif';
+      const blobUrl = URL.createObjectURL(new Blob([body], { type: type }));
+      coverCache.set(url, blobUrl);
+      return blobUrl;
+    } catch (e) {}
+  }
+  return '';
+}
+
+function decryptInto(img) {
+  const url = img.getAttribute('data-enc');
+  if (!url) return;
+  if (coverCache.has(url)) { img.src = coverCache.get(url); return; }
+  coverQueue.push(img);
+  pumpCovers();
+}
+
+function pumpCovers() {
+  while (coverActive < 4 && coverQueue.length) {
+    const img = coverQueue.shift();
+    coverActive++;
+    decryptCover(img.getAttribute('data-enc')).then(function (blobUrl) {
+      if (blobUrl) img.src = blobUrl;
+      else if (img.dataset.fb) img.src = img.dataset.fb;
+    }).catch(function () {
+      if (img.dataset.fb) img.src = img.dataset.fb;
+    }).then(function () { coverActive--; pumpCovers(); }, function () { coverActive--; pumpCovers(); });
+  }
+}
+
+if (typeof IntersectionObserver !== 'undefined') {
+  coverObserver = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (en.isIntersecting) { coverObserver.unobserve(en.target); decryptInto(en.target); }
+    });
+  }, { rootMargin: '250px' });
+}
+
+function hydrateCovers(root) {
+  const imgs = (root || document).querySelectorAll('img[data-enc]');
+  imgs.forEach(function (img) {
+    if (img.dataset.hyd === '1') return;
+    img.dataset.hyd = '1';
+    if (coverObserver) coverObserver.observe(img);
+    else decryptInto(img);
+  });
+}
+
+function coverImgHTML(v, cls) {
+  const enc = v.enc || '';
+  const fb = v.fb || v.pic || '';
+  let h = '<img' + (cls ? ' class="' + cls + '"' : '') + ' loading="lazy" alt=""';
+  h += ' src="' + (enc ? COVER_PLACEHOLDER : esc(fb)) + '"';
+  if (enc) h += ' data-enc="' + esc(enc) + '"';
+  if (fb) h += ' data-fb="' + esc(fb) + '"';
+  h += ' onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb=\'\';}else{this.style.opacity=\'.15\';}"';
+  h += '>';
+  return h;
 }
 
 function showBack(flag) { backEl.hidden = !flag; }
@@ -186,7 +298,7 @@ function setStatus(t) { const el = document.getElementById('status'); if (el) el
 function cards(list) {
   return list.map(function (v) {
     return '<div class="card" onclick="location.hash=\'#/d/' + encodeURIComponent(v.id) + '\'">' +
-      '<img loading="lazy" src="' + esc(v.pic) + '" alt="" onerror="this.style.opacity=\'.15\'">' +
+      coverImgHTML(v, '') +
       '<div class="meta"><div class="nm">' + esc(v.name) + '</div>' +
       '<div class="rm">' + esc(v.remarks) + '</div></div></div>';
   }).join('');
@@ -267,6 +379,7 @@ async function loadList(reset) {
       document.getElementById('list').innerHTML = '';
     } else {
       document.getElementById('list').innerHTML = cards(state.items);
+      hydrateCovers(document.getElementById('list'));
       setStatus(state.hasMore ? '' : '共 ' + state.items.length + ' 部');
     }
     document.getElementById('more').innerHTML = state.hasMore ? '<button class="more" onclick="loadMore()">加载更多</button>' : '';
@@ -301,7 +414,7 @@ async function renderDetail(id) {
     const tags = (v.vod_tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
     app.innerHTML =
       '<div class="detail-head">' +
-        '<img src="' + esc(nv.pic) + '" alt="">' +
+        coverImgHTML(nv, '') +
         '<div class="detail-info">' +
           '<h2>' + esc(v.vod_name || '') + '</h2>' +
           '<div class="rm2">' + esc(v.vod_remarks || '') + '</div>' +
@@ -314,6 +427,7 @@ async function renderDetail(id) {
       '<div class="eps">' + eps.map(function (e) {
         return '<button class="ep" onclick="location.hash=\'#/p/' + encodeURIComponent(id) + '/' + encodeURIComponent(e.ep) + '\'">' + esc(e.title) + '</button>';
       }).join('') + '</div>';
+    hydrateCovers(app);
   } catch (e) {
     app.innerHTML = '<div class="hint">加载失败：' + esc(e.message) + '</div>';
   }
@@ -450,6 +564,7 @@ async function renderSearch(q) {
     app.innerHTML =
       '<div class="toolbar" style="padding:0 0 10px"><b>“' + esc(q) + '”</b><span class="hint" style="padding:0">共 ' + (data.total || list.length) + ' 部</span></div>' +
       (list.length ? '<div class="grid">' + cards(list) + '</div>' : '<div class="hint">没有找到结果</div>');
+    hydrateCovers(app);
   } catch (e) {
     app.innerHTML = '<div class="hint">搜索失败：' + esc(e.message) + '</div>';
   }
