@@ -62,6 +62,7 @@ select{background:var(--panel);color:var(--txt);border:1px solid var(--line);bor
 <header id="topbar">
   <div class="toprow">
     <button id="back" class="backbtn" hidden>‹ 返回</button>
+    <button id="homeBtn" class="backbtn" hidden>首页</button>
     <h1 id="title">黄果解析</h1>
   </div>
   <form id="searchForm" autocomplete="off">
@@ -88,6 +89,7 @@ function workerBase() { return WORKER_OVERRIDE || WORKER; }
 const app = document.getElementById('app');
 const tabsEl = document.getElementById('tabs');
 const backEl = document.getElementById('back');
+const homeBtn = document.getElementById('homeBtn');
 const titleEl = document.getElementById('title');
 
 let TABS = [{ id: 'recommend', name: '推荐' }];
@@ -292,7 +294,7 @@ function coverImgHTML(v, cls) {
   return h;
 }
 
-function showBack(flag) { backEl.hidden = !flag; }
+function showBack(flag) { backEl.hidden = !flag; homeBtn.hidden = !flag; }
 function setStatus(t) { const el = document.getElementById('status'); if (el) el.textContent = t; }
 
 function cards(list) {
@@ -577,8 +579,28 @@ document.getElementById('searchForm').addEventListener('submit', function (e) {
   document.getElementById('q').blur();
   location.hash = '#/s/' + encodeURIComponent(q);
 });
-backEl.addEventListener('click', function () { history.back(); });
-window.addEventListener('hashchange', route);
+const hgTrail = [location.hash || '#/'];
+function goBack() {
+  if (hgTrail.length > 1) {
+    hgTrail.pop();
+    history.back();
+    return;
+  }
+  const h = (location.hash || '').replace(/^#/, '');
+  let m;
+  if ((m = h.match(/^\/p\/([^/]+)\//))) { location.hash = '#/d/' + m[1]; return; }
+  location.hash = '#/';
+}
+function onHashChange() {
+  const h = location.hash || '#/';
+  const idx = hgTrail.lastIndexOf(h);
+  if (idx >= 0 && idx < hgTrail.length - 1) hgTrail.length = idx + 1;
+  else if (hgTrail[hgTrail.length - 1] !== h) hgTrail.push(h);
+  route();
+}
+backEl.addEventListener('click', goBack);
+homeBtn.addEventListener('click', function () { location.hash = '#/'; });
+window.addEventListener('hashchange', onHashChange);
 
 function pullCategories() {
   api('/api/categories').then(function (c) {
